@@ -43,6 +43,8 @@ export default function Home() {
   useEffect(() => {
     if (draggingIndex === null) return;
 
+    const currentDraggingIndex = draggingIndex;
+
     function handlePointerUp(event: PointerEvent) {
       const target = document.elementFromPoint(
         event.clientX,
@@ -53,12 +55,13 @@ export default function Home() {
       const targetIndex = Number(dieElement?.dataset.dieIndex);
 
       if (dieElement && Number.isInteger(targetIndex)) {
-        swapDice(draggingIndex, targetIndex);
+        swapDice(currentDraggingIndex, targetIndex);
         didDrag.current = true;
       }
 
       setDraggingIndex(null);
     }
+
 
     function handlePointerCancel() {
       setDraggingIndex(null);
