@@ -40,6 +40,30 @@ export default function Home() {
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didDrag = useRef(false);
 
+  const swapDice = useCallback((fromIndex: number, toIndex: number) => {
+  if (fromIndex === toIndex) return;
+
+  setDice((current) => {
+    if (!current) return current;
+
+    const next = [...current];
+    [next[fromIndex], next[toIndex]] = [
+      next[toIndex],
+      next[fromIndex],
+    ];
+    return next;
+  });
+
+  setKept((current) => {
+    const next = [...current];
+    [next[fromIndex], next[toIndex]] = [
+      next[toIndex],
+      next[fromIndex],
+    ];
+    return next;
+  });
+}, []);
+
   useEffect(() => {
     if (draggingIndex === null) return;
 
@@ -165,34 +189,6 @@ export default function Home() {
     } else {
       setTurn((current) => current + 1);
     }
-  }
-
-  function swapDice(fromIndex: number, toIndex: number) {
-    const swapDice = useCallback((fromIndex: number, toIndex: number) => {
-  if (fromIndex === toIndex) return;
-
-  // 出目を入れ替える
-  setDice((current) => {
-    if (!current) return current;
-
-    const next = [...current];
-    [next[fromIndex], next[toIndex]] = [
-      next[toIndex],
-      next[fromIndex],
-    ];
-    return next;
-  });
-
-  // 残す選択状態も一緒に入れ替える
-  setKept((current) => {
-    const next = [...current];
-    [next[fromIndex], next[toIndex]] = [
-      next[toIndex],
-      next[fromIndex],
-    ];
-    return next;
-  });
-}, []);
   }
 
   function handleDiePointerDown(index: number) {
