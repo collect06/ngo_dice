@@ -169,30 +169,30 @@ export default function Home() {
 
   function swapDice(fromIndex: number, toIndex: number) {
     const swapDice = useCallback((fromIndex: number, toIndex: number) => {
-    if (!dice || fromIndex === toIndex) return;
+  if (fromIndex === toIndex) return;
 
-    // 出目を入れ替える
-    setDice((current) => {
-      if (!current) return current;
+  // 出目を入れ替える
+  setDice((current) => {
+    if (!current) return current;
 
-      const next = [...current];
-      [next[fromIndex], next[toIndex]] = [
-        next[toIndex],
-        next[fromIndex],
-      ];
-      return next;
-    });
+    const next = [...current];
+    [next[fromIndex], next[toIndex]] = [
+      next[toIndex],
+      next[fromIndex],
+    ];
+    return next;
+  });
 
-    // 残す選択状態も一緒に入れ替える
-    setKept((current) => {
-      const next = [...current];
-      [next[fromIndex], next[toIndex]] = [
-        next[toIndex],
-        next[fromIndex],
-      ];
-      return next;
-    });
-  }, [dice]);
+  // 残す選択状態も一緒に入れ替える
+  setKept((current) => {
+    const next = [...current];
+    [next[fromIndex], next[toIndex]] = [
+      next[toIndex],
+      next[fromIndex],
+    ];
+    return next;
+  });
+}, []);
   }
 
   function handleDiePointerDown(index: number) {
