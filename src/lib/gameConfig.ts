@@ -83,7 +83,7 @@ export const YAKU_LIST: Yaku[] = [
   {
     name: "おてがるなき",
     pattern: "おてがるなき",
-    point: ,
+    point: 5,
   },
   {
     name: "てきがおるな",
