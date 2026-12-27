@@ -61,6 +61,36 @@ export const YAKU_LIST: Yaku[] = [
     point: 2,
   },
   {
+    name: "てるお",
+    pattern: "てるお",
+    point: 2,
+  },
+  {
+    name: "ながき",
+    pattern: "ながき",
+    point: 2,
+  },
+  {
+    name: "おきて",
+    pattern: "おきて",
+    point: 2,
+  },
+  {
+    name: "おきな",
+    pattern: "おきな",
+    point: 2,
+  },
+  {
+    name: "てなが",
+    pattern: "てなが",
+    point: 2,
+  },
+  {
+    name: "なおる",
+    pattern: "なおる",
+    point: 2,
+  },
+  {
     name: "おなてる",
     pattern: "おなてる",
     point: 3,
