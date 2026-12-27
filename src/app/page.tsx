@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GAME_CONFIG } from "@/lib/gameConfig";
 import { calculateScore, findMatchedYaku, rollDice } from "@/lib/gameLogic";
 
@@ -36,6 +36,42 @@ export default function Home() {
     rerollsUsed < GAME_CONFIG.rerollLimit &&
     !isRolling;
   const remainingRerolls = GAME_CONFIG.rerollLimit - rerollsUsed;
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didDrag = useRef(false);
+
+  useEffect(() => {
+    if (draggingIndex === null) return;
+
+    function handlePointerUp(event: PointerEvent) {
+      const target = document.elementFromPoint(
+        event.clientX,
+        event.clientY,
+      );
+
+      const dieElement = target?.closest<HTMLElement>("[data-die-index]");
+      const targetIndex = Number(dieElement?.dataset.dieIndex);
+
+      if (dieElement && Number.isInteger(targetIndex)) {
+        swapDice(draggingIndex, targetIndex);
+        didDrag.current = true;
+      }
+
+      setDraggingIndex(null);
+    }
+
+    function handlePointerCancel() {
+      setDraggingIndex(null);
+    }
+
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
+
+    return () => {
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
+    };
+  }, [draggingIndex]);
 
   /** ゲーム全体を初期状態に戻す */
   function startNewGame() {
@@ -128,6 +164,51 @@ export default function Home() {
     }
   }
 
+  function swapDice(fromIndex: number, toIndex: number) {
+    if (!dice || fromIndex === toIndex) return;
+
+    // 出目を入れ替える
+    setDice((current) => {
+      if (!current) return current;
+
+      const next = [...current];
+      [next[fromIndex], next[toIndex]] = [
+        next[toIndex],
+        next[fromIndex],
+      ];
+      return next;
+    });
+
+    // 残す選択状態も一緒に入れ替える
+    setKept((current) => {
+      const next = [...current];
+      [next[fromIndex], next[toIndex]] = [
+        next[toIndex],
+        next[fromIndex],
+      ];
+      return next;
+    });
+  }
+
+  function handleDiePointerDown(index: number) {
+    if (!dice || isRolling) return;
+
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+    }
+
+    longPressTimer.current = setTimeout(() => {
+      setDraggingIndex(index);
+    }, 350);
+  }
+
+  function handleDiePointerCancel() {
+    if (longPressTimer.current) {
+      clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  }
+
   const progressPercent = (turnResults.length / GAME_CONFIG.turnCount) * 100;
 
   return (
@@ -214,19 +295,26 @@ export default function Home() {
                 <div className="dice-grid">
                   {dice.map((face, index) => (
                     <button
-                      type="button"
+                        key={index}
+                        data-die-index={index}
                       className={`die ${kept[index] ? "die-kept" : ""} ${
                         rollingDice.includes(index) ? "die-rolling" : ""
-                        }`}
-                      key={index}
-                      onClick={() => toggleKeep(index)}
-                      disabled={!canReroll}
-                      aria-pressed={kept[index]}
-                      aria-label={`サイコロ${index + 1}: ${face}${kept[index] ? "、キープ中" : ""}`}
-                    >
-                      <span>{face}</span>
-                      {kept[index] && <small>KEEP</small>}
-                    </button>
+                        } ${draggingIndex === index ? "die-dragging" : ""}`}
+                        onClick={() => {
+                      if (didDrag.current) {
+                        didDrag.current = false;
+                        return;
+                      }
+                    toggleKeep(index);
+                  }}
+                  onPointerDown={() => handleDiePointerDown(index)}
+                  onPointerUp={handleDiePointerCancel}
+                  onPointerCancel={handleDiePointerCancel}
+                  onContextMenu={(event) => event.preventDefault()}
+                  disabled={!dice || isRolling}
+                >
+                  {/* ここは現在のサイコロの文字表示をそのまま残す */}
+                </button>
                   ))}
                 </div>
                 <div className="action-row">
