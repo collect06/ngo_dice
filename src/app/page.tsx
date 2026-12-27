@@ -20,6 +20,9 @@ export default function Home() {
   const [rerollsUsed, setRerollsUsed] = useState(0);
   const [turnResults, setTurnResults] = useState<TurnResult[]>([]);
   const [isGameFinished, setIsGameFinished] = useState(false);
+  // サイコロのアニメーション制御
+  const [isRolling, setIsRolling] = useState(false);
+  const [rollingDice, setRollingDice] = useState<number[]>([]);
 
   const matchedYaku = useMemo(
     () => (dice ? findMatchedYaku(dice) : []),
@@ -29,7 +32,9 @@ export default function Home() {
   const totalScore = turnResults.reduce((sum, result) => sum + result.score, 0);
   const isTurnStarted = dice !== null;
   const canReroll =
-    isTurnStarted && rerollsUsed < GAME_CONFIG.rerollLimit;
+    isTurnStarted &&
+    rerollsUsed < GAME_CONFIG.rerollLimit &&
+    !isRolling;
   const remainingRerolls = GAME_CONFIG.rerollLimit - rerollsUsed;
 
   /** ゲーム全体を初期状態に戻す */
@@ -40,13 +45,27 @@ export default function Home() {
     setRerollsUsed(0);
     setTurnResults([]);
     setIsGameFinished(false);
+    setIsRolling(false);
+    setRollingDice([]);
   }
 
   /** ターン開始時に6個すべてを振る */
   function startTurn() {
-    setDice(rollDice(GAME_CONFIG.diceCount));
+    const nextDice = rollDice(GAME_CONFIG.diceCount);
+
+    setDice(nextDice);
     setKept(Array(GAME_CONFIG.diceCount).fill(false));
     setRerollsUsed(0);
+
+    // 6個すべてをアニメーション対象にする
+    setRollingDice(nextDice.map((_, index) => index));
+    setIsRolling(true);
+
+    // アニメーション終了
+    window.setTimeout(() => {
+      setIsRolling(false);
+      setRollingDice([]);
+    }, 650);
   }
 
   /** サイコロをタップして、残す／振り直す対象を切り替える */
@@ -66,9 +85,24 @@ export default function Home() {
       kept[index] ? value : rollDice(1)[0],
     );
 
+    // 振り直すサイコロだけをアニメーション対象にする
+    const indicesToRoll = dice
+      .map((_, index) => index)
+      .filter((index) => !kept[index]);
+
     setDice(nextDice);
-    setKept(Array(GAME_CONFIG.diceCount).fill(false));
+    setRollingDice(indicesToRoll);
+    setIsRolling(true);
     setRerollsUsed((count) => count + 1);
+
+    // アニメーション終了
+    window.setTimeout(() => {
+      setIsRolling(false);
+      setRollingDice([]);
+    }, 650);
+
+    // 重要：
+    // setKeptを呼ばないことで、キープ状態を維持する
   }
 
   /** 現在の出目と役を確定し、ターン得点を記録する */
@@ -171,15 +205,19 @@ export default function Home() {
             ) : (
               <>
                 <p className="helper-text keep-instruction">
-                  {canReroll
-                    ? "残したいサイコロをタップしてください。選択していないものが振り直されます。"
-                    : "振り直し回数を使い切りました。役を確定してください。"}
+                  {isRolling
+                  ? "サイコロを振っています..."
+                  : canReroll
+                  ? "残したいサイコロをタップしてください。選択していないものが振り直されます。"
+                  : "振り直し回数を使い切りました。役を確定してください。"}
                 </p>
                 <div className="dice-grid">
                   {dice.map((face, index) => (
                     <button
                       type="button"
-                      className={`die ${kept[index] ? "die-kept" : ""}`}
+                      className={`die ${kept[index] ? "die-kept" : ""} ${
+                        rollingDice.includes(index) ? "die-rolling" : ""
+                        }`}
                       key={index}
                       onClick={() => toggleKeep(index)}
                       disabled={!canReroll}
@@ -199,7 +237,11 @@ export default function Home() {
                   >
                     ↻ 振り直す <span>あと{remainingRerolls}回</span>
                   </button>
-                  <button className="primary-button" onClick={finishTurn}>
+                  <button
+                    className="primary-button"
+                    onClick={finishTurn}
+                    disabled={isRolling}
+                    >
                     役を確定 →
                   </button>
                 </div>
