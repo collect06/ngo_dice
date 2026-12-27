@@ -455,3 +455,19 @@ button.die:not(:disabled):active { transform: translateY(2px); }
     animation-duration: 1ms;
   }
 }
+
+/* サイコロのドラッグ操作 */
+.die {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.die-dragging {
+  opacity: 0.55;
+  transform: scale(1.08);
+  outline: 3px dashed #b66b4b;
+  outline-offset: 3px;
+  cursor: grabbing;
+}
