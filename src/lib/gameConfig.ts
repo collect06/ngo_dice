@@ -129,7 +129,16 @@ export const YAKU_LIST: Yaku[] = [
 
 /** ゲーム進行に関する設定 */
 export const GAME_CONFIG = {
-  diceCount: 6, // サイコロの個数
-  rerollLimit: 2, // 1ターンあたりの最大振り直し回数
-  turnCount: 10, // 1ゲームのターン数
+  diceCount: 6,
+  rerollLimit: 2,
+  turnCount: 10,
+
+  // 1ターンにキープできる最大個数
+  maxKeepDice: 2,
+
+  // 1ゲーム中に発生するイベント数
+  eventCount: 3,
+
+  // イベント対象文字の抽選ウェイト倍率
+  eventMultiplier: 2,
 } as const;
