@@ -7,6 +7,8 @@ import {
   calculateScore,
   findMatchedYaku,
   rollDice,
+  createRandomEvents,
+  type TurnEvent,
 } from "@/lib/gameLogic";
 
 type TurnResult = {
@@ -82,6 +84,15 @@ export default function Home() {
   const progressPercent =
     (turnResults.length / GAME_CONFIG.turnCount) * 100;
 
+  // ゲーム中のランダムイベント
+  const [turnEvents, setTurnEvents] = useState<TurnEvent[]>(
+    () => createRandomEvents(),
+  );
+
+  const currentEvent = turnEvents.find(
+    (event) => event.turn === turn,
+  );
+
   /** ゲーム全体を初期化 */
   function startNewGame() {
     setTurn(1);
@@ -100,6 +111,7 @@ export default function Home() {
     setSelectedDice([]);
     setActiveModal(null);
     setConfirmAction(null);
+    setTurnEvents(createRandomEvents());
   }
 
   /** 確認ダイアログを表示 */
@@ -178,8 +190,10 @@ export default function Home() {
 
   /** ターン開始 */
   function startTurn() {
-    const nextDice = rollDice(GAME_CONFIG.diceCount);
-
+    const nextDice = rollDice(
+      GAME_CONFIG.diceCount,
+      currentEvent?.face,
+    );
     setDice(nextDice);
     setKept(Array(GAME_CONFIG.diceCount).fill(false));
     setRerollsUsed(0);
@@ -193,9 +207,27 @@ export default function Home() {
   function toggleKeep(index: number) {
     if (!dice || !canReroll || itemMode) return;
 
+    // すでにキープしている場合は解除できる
+    if (kept[index]) {
+      setKept((current) =>
+        current.map((value, i) =>
+          i === index ? false : value,
+        ),
+      );
+      return;
+    }
+
+    // 現在のキープ数を確認
+    const keptCount = kept.filter(Boolean).length;
+
+    // 上限に達していたら新しくキープできない
+    if (keptCount >= GAME_CONFIG.maxKeepDice) {
+      return;
+    }
+
     setKept((current) =>
       current.map((value, i) =>
-        i === index ? !value : value,
+        i === index ? true : value,
       ),
     );
   }
@@ -205,7 +237,9 @@ export default function Home() {
     if (!dice || !canReroll || itemMode) return;
 
     const nextDice = dice.map((value, index) =>
-      kept[index] ? value : rollDice(1)[0],
+      kept[index]
+        ? value
+        : rollDice(1, currentEvent?.face)[0],
     );
 
     const indicesToRoll = dice
@@ -798,6 +832,34 @@ export default function Home() {
           {/* ゲーム本体 */}
           <section className="panel game-panel">
             <div className="section-heading">
+              {currentEvent && (
+              <div
+                style={{
+                  marginTop: 16,
+                  marginBottom: 12,
+                  padding: 14,
+                  borderRadius: 12,
+                  background: "rgba(193, 123, 81, 0.12)",
+                  border: "1px solid rgba(193, 123, 81, 0.4)",
+                  textAlign: "center",
+                }}
+              >
+                <p
+                  className="eyebrow"
+                  style={{ color: "#c17b51" }}
+                >
+                  SPECIAL EVENT
+                </p>
+
+                <strong style={{ fontSize: 18 }}>
+                  このターン「{currentEvent.face}」の出現率2倍！
+                </strong>
+
+                <p className="helper-text" style={{ marginTop: 6 }}>
+                  サイコロを振るたびにイベント効果が適用されます。
+                </p>
+              </div>
+            )}
               <div>
                 <p className="eyebrow">YOUR DICE</p>
                 <h2>
@@ -849,7 +911,7 @@ export default function Home() {
                     : itemMode === "change"
                     ? "文字を変更したいサイコロを選択してください。"
                     : canReroll
-                    ? "残したいサイコロをタップしてください。"
+                    ? `残したいサイコロをタップしてください。（最大${GAME_CONFIG.maxKeepDice}個）`
                     : "振り直し回数を使い切りました。役を確定してください。"}
                 </p>
 
