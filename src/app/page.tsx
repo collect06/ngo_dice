@@ -829,16 +829,19 @@ export default function Home() {
             </button>
           </div>
 
+          
           {/* ゲーム本体 */}
           <section className="panel game-panel">
-            <div className="section-heading">
-              {currentEvent && (
+
+            {/* ランダムイベント */}
+            {currentEvent && (
               <div
                 style={{
-                  marginTop: 16,
-                  marginBottom: 12,
-                  padding: 14,
-                  borderRadius: 12,
+                  width: "100%",
+                  boxSizing: "border-box",
+                  marginBottom: 20,
+                  padding: "18px 16px",
+                  borderRadius: 14,
                   background: "rgba(193, 123, 81, 0.12)",
                   border: "1px solid rgba(193, 123, 81, 0.4)",
                   textAlign: "center",
@@ -846,20 +849,39 @@ export default function Home() {
               >
                 <p
                   className="eyebrow"
-                  style={{ color: "#c17b51" }}
+                  style={{
+                    color: "#c17b51",
+                    marginBottom: 8,
+                  }}
                 >
                   SPECIAL EVENT
                 </p>
 
-                <strong style={{ fontSize: 18 }}>
+                <strong
+                  style={{
+                    display: "block",
+                    fontSize: 20,
+                    lineHeight: 1.5,
+                  }}
+                >
                   このターン「{currentEvent.face}」の出現率2倍！
                 </strong>
 
-                <p className="helper-text" style={{ marginTop: 6 }}>
+                <p
+                  className="helper-text"
+                  style={{
+                    marginTop: 8,
+                    marginBottom: 0,
+                    lineHeight: 1.6,
+                  }}
+                >
                   サイコロを振るたびにイベント効果が適用されます。
                 </p>
               </div>
             )}
+
+            {/* ターン見出し */}
+            <div className="section-heading">
               <div>
                 <p className="eyebrow">YOUR DICE</p>
                 <h2>
@@ -1016,6 +1038,7 @@ export default function Home() {
               </>
             )}
           </section>
+
 
           {/* 成立した役 */}
           {isTurnStarted && (
