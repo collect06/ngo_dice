@@ -16,6 +16,9 @@ type TurnResult = {
   score: number;
 };
 
+type ItemMode = "swap" | "change" | null;
+type ModalMode = "shop" | "items" | "history" | null;
+
 // ========================================
 // アイテム設定：価格はここで変更できます
 // ========================================
@@ -26,8 +29,6 @@ const ITEM_PRICES = {
 
 // サイコロで使用する文字
 const DICE_FACES = ["な", "が", "お", "て", "る", "き"];
-
-type ItemMode = "swap" | "change" | null;
 
 export default function Home() {
   const [turn, setTurn] = useState(1);
@@ -54,13 +55,15 @@ export default function Home() {
   const [itemMode, setItemMode] = useState<ItemMode>(null);
   const [selectedDice, setSelectedDice] = useState<number[]>([]);
 
+  // ポップアップ
+  const [activeModal, setActiveModal] = useState<ModalMode>(null);
+
   const matchedYaku = useMemo(
     () => (dice ? findMatchedYaku(dice) : []),
     [dice],
   );
 
   const currentScore = calculateScore(matchedYaku);
-
   const isTurnStarted = dice !== null;
 
   const canReroll =
@@ -90,6 +93,7 @@ export default function Home() {
     setChangeItems(0);
     setItemMode(null);
     setSelectedDice([]);
+    setActiveModal(null);
   }
 
   /** サイコロのアニメーション */
@@ -129,7 +133,7 @@ export default function Home() {
 
   /** 振り直し */
   function reroll() {
-    if (!dice || !canReroll) return;
+    if (!dice || !canReroll || itemMode) return;
 
     const nextDice = dice.map((value, index) =>
       kept[index] ? value : rollDice(1)[0],
@@ -149,7 +153,6 @@ export default function Home() {
   function buyItem(type: "swap" | "change") {
     const price = ITEM_PRICES[type];
 
-    // 所持ポイント不足なら購入不可
     if (balance < price) return;
 
     setBalance((current) => Math.max(0, current - price));
@@ -170,6 +173,7 @@ export default function Home() {
 
     setItemMode(type);
     setSelectedDice([]);
+    setActiveModal(null);
   }
 
   /** アイテム使用をキャンセル */
@@ -257,7 +261,7 @@ export default function Home() {
 
   /** ターン確定 */
   function finishTurn() {
-    if (!dice || isRolling) return;
+    if (!dice || isRolling || itemMode) return;
 
     const result: TurnResult = {
       turn,
@@ -284,6 +288,256 @@ export default function Home() {
     }
   }
 
+  /** ポップアップを閉じる */
+  function closeModal() {
+    setActiveModal(null);
+  }
+
+  /** 履歴一覧 */
+  function renderHistory() {
+    if (turnResults.length === 0) {
+      return (
+        <p className="empty-history">
+          まだ記録がありません。
+        </p>
+      );
+    }
+
+    return (
+      <div className="history-list">
+        {[...turnResults].reverse().map((result) => (
+          <div className="history-row" key={result.turn}>
+            <span className="history-turn">
+              {String(result.turn).padStart(2, "0")}
+            </span>
+            <span className="history-dice">
+              {result.dice.join(" ")}
+            </span>
+            <strong>{result.score} pt</strong>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  /** ポップアップ表示 */
+  function renderModal() {
+    if (!activeModal) return null;
+
+    return (
+      <div
+        onClick={closeModal}
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 1000,
+          background: "rgba(0, 0, 0, 0.55)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 20,
+        }}
+      >
+        <section
+          className="panel"
+          onClick={(event) => event.stopPropagation()}
+          style={{
+            width: "100%",
+            maxWidth: 420,
+            maxHeight: "80vh",
+            overflowY: "auto",
+            margin: 0,
+            padding: 20,
+            boxShadow: "0 12px 40px rgba(0,0,0,0.2)",
+          }}
+        >
+          {activeModal === "shop" && (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">ITEM SHOP</p>
+                  <h2>アイテムショップ</h2>
+                </div>
+                <div className="current-points">
+                  <strong>{balance}</strong>
+                  <span> pt</span>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gap: 12 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: 12,
+                    border: "1px solid var(--border-color, #ddd)",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>ペア入れ替え</strong>
+                    <p className="helper-text">
+                      2つの出目を交換
+                    </p>
+                    <p className="helper-text">
+                      所持数：{swapItems}個
+                    </p>
+                    <strong>{ITEM_PRICES.swap} pt</strong>
+                  </div>
+
+                  <button
+                    className="secondary-button"
+                    onClick={() => buyItem("swap")}
+                    disabled={balance < ITEM_PRICES.swap}
+                  >
+                    購入
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: 12,
+                    border: "1px solid var(--border-color, #ddd)",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>文字変更</strong>
+                    <p className="helper-text">
+                      1つの出目を好きな文字に変更
+                    </p>
+                    <p className="helper-text">
+                      所持数：{changeItems}個
+                    </p>
+                    <strong>{ITEM_PRICES.change} pt</strong>
+                  </div>
+
+                  <button
+                    className="secondary-button"
+                    onClick={() => buyItem("change")}
+                    disabled={balance < ITEM_PRICES.change}
+                  >
+                    購入
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeModal === "items" && (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">YOUR ITEMS</p>
+                  <h2>所持アイテム</h2>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gap: 12 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: 12,
+                    border: "1px solid var(--border-color, #ddd)",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>ペア入れ替え</strong>
+                    <p className="helper-text">
+                      所持数：{swapItems}個
+                    </p>
+                  </div>
+
+                  <button
+                    className="secondary-button"
+                    onClick={() => startItemUse("swap")}
+                    disabled={
+                      !dice || isRolling || swapItems <= 0
+                    }
+                  >
+                    使用
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: 12,
+                    border: "1px solid var(--border-color, #ddd)",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>文字変更</strong>
+                    <p className="helper-text">
+                      所持数：{changeItems}個
+                    </p>
+                  </div>
+
+                  <button
+                    className="secondary-button"
+                    onClick={() => startItemUse("change")}
+                    disabled={
+                      !dice || isRolling || changeItems <= 0
+                    }
+                  >
+                    使用
+                  </button>
+                </div>
+              </div>
+
+              {!dice && (
+                <p className="helper-text" style={{ marginTop: 12 }}>
+                  アイテムを使用するには、ターンを開始してください。
+                </p>
+              )}
+            </>
+          )}
+
+          {activeModal === "history" && (
+            <>
+              <div className="section-heading">
+                <div>
+                  <p className="eyebrow">TURN HISTORY</p>
+                  <h2>ターン履歴</h2>
+                </div>
+                <span className="history-count">
+                  {turnResults.length}/{GAME_CONFIG.turnCount}
+                </span>
+              </div>
+
+              {renderHistory()}
+            </>
+          )}
+
+          <button
+            className="secondary-button"
+            onClick={closeModal}
+            style={{
+              width: "100%",
+              marginTop: 18,
+            }}
+          >
+            閉じる
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <main className="page-shell">
       <header className="topbar">
@@ -299,23 +553,26 @@ export default function Home() {
         <section className="panel result-panel">
           <p className="eyebrow">GAME COMPLETE</p>
           <h2>ゲーム終了！</h2>
-          <p className="result-caption">今回の最終スコア</p>
+          <p className="result-caption">最終所持ポイント</p>
           <p className="final-score">
             {balance}<span>点</span>
           </p>
 
-          <div className="result-list">
-            {turnResults.map((result) => (
-              <div className="result-row" key={result.turn}>
-                <span className="result-turn">
-                  TURN {String(result.turn).padStart(2, "0")}
-                </span>
-                <span className="result-dice">
-                  {result.dice.join(" ")}
-                </span>
-                <strong>{result.score}点</strong>
-              </div>
-            ))}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 10,
+              flexWrap: "wrap",
+              marginBottom: 20,
+            }}
+          >
+            <button
+              className="secondary-button"
+              onClick={() => setActiveModal("history")}
+            >
+              履歴を見る
+            </button>
           </div>
 
           <button
@@ -327,15 +584,12 @@ export default function Home() {
         </section>
       ) : (
         <>
+          {/* コンパクトなスコア表示 */}
           <section className="score-overview">
             <div>
-              <p className="eyebrow">YOUR POINT</p>
+              <p className="eyebrow">YOUR POINTS</p>
               <p className="total-score">
                 {balance}<span> pt</span>
-              </p>
-              <p className="helper-text">
-                ターン確定時に獲得した点数が加算されます。
-                ポイントを使ってアイテムを購入できます。
               </p>
             </div>
 
@@ -347,90 +601,54 @@ export default function Home() {
               </strong>
             </div>
           </section>
-            
-    
 
-          <div className="progress-track" aria-label="ゲーム進行状況">
+          <div
+            className="progress-track"
+            aria-label="ゲーム進行状況"
+          >
             <div
               className="progress-value"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
 
-          {/* アイテムショップ */}
-          <section className="panel" style={{ marginBottom: 16 }}>
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">ITEM SHOP</p>
-                <h2>アイテムショップ</h2>
-              </div>
-            </div>
+          {/* コンパクトなメニュー */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: 8,
+              marginBottom: 16,
+            }}
+          >
+            <button
+              className="secondary-button"
+              onClick={() => setActiveModal("shop")}
+              style={{ padding: "10px 4px" }}
+            >
+              ショップ
+            </button>
 
-            <div style={{ display: "grid", gap: 12 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: 12,
-                  border: "1px solid var(--border-color, #ddd)",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>ペア入れ替え</strong>
-                  <p className="helper-text">
-                    2つのサイコロの出目を交換
-                  </p>
-                  <p className="helper-text">
-                    所持数：{swapItems}個
-                  </p>
-                  <strong>{ITEM_PRICES.swap} pt</strong>
-                </div>
+            <button
+              className="secondary-button"
+              onClick={() => setActiveModal("items")}
+              style={{ padding: "10px 4px" }}
+            >
+              アイテム
+              {(swapItems + changeItems) > 0 &&
+                ` (${swapItems + changeItems})`}
+            </button>
 
-                <button
-                  className="secondary-button"
-                  onClick={() => buyItem("swap")}
-                  disabled={balance < ITEM_PRICES.swap}
-                >
-                  購入
-                </button>
-              </div>
+            <button
+              className="secondary-button"
+              onClick={() => setActiveModal("history")}
+              style={{ padding: "10px 4px" }}
+            >
+              履歴
+            </button>
+          </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: 12,
-                  border: "1px solid var(--border-color, #ddd)",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>文字変更</strong>
-                  <p className="helper-text">
-                    1つのサイコロを好きな文字に変更
-                  </p>
-                  <p className="helper-text">
-                    所持数：{changeItems}個
-                  </p>
-                  <strong>{ITEM_PRICES.change} pt</strong>
-                </div>
-
-                <button
-                  className="secondary-button"
-                  onClick={() => buyItem("change")}
-                  disabled={balance < ITEM_PRICES.change}
-                >
-                  購入
-                </button>
-              </div>
-            </div>
-          </section>
-
+          {/* ゲーム本体 */}
           <section className="panel game-panel">
             <div className="section-heading">
               <div>
@@ -484,7 +702,7 @@ export default function Home() {
                     : itemMode === "change"
                     ? "文字を変更したいサイコロを選択してください。"
                     : canReroll
-                    ? "残したいサイコロをタップしてください。選択していないものが振り直されます。"
+                    ? "残したいサイコロをタップしてください。"
                     : "振り直し回数を使い切りました。役を確定してください。"}
                 </p>
 
@@ -590,70 +808,7 @@ export default function Home() {
             )}
           </section>
 
-          {/* アイテム使用 */}
-          <section className="panel" style={{ marginTop: 16 }}>
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">YOUR ITEMS</p>
-                <h2>所持アイテム</h2>
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gap: 12 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <strong>ペア入れ替え</strong>
-                  <p className="helper-text">
-                    所持数：{swapItems}個
-                  </p>
-                </div>
-
-                <button
-                  className="secondary-button"
-                  onClick={() => startItemUse("swap")}
-                  disabled={
-                    !dice || isRolling || swapItems <= 0
-                  }
-                >
-                  使用
-                </button>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <strong>文字変更</strong>
-                  <p className="helper-text">
-                    所持数：{changeItems}個
-                  </p>
-                </div>
-
-                <button
-                  className="secondary-button"
-                  onClick={() => startItemUse("change")}
-                  disabled={
-                    !dice || isRolling || changeItems <= 0
-                  }
-                >
-                  使用
-                </button>
-              </div>
-            </div>
-          </section>
-
+          {/* 成立した役 */}
           {isTurnStarted && (
             <section className="panel yaku-panel">
               <div className="section-heading compact-heading">
@@ -670,8 +825,11 @@ export default function Home() {
 
               {matchedYaku.length > 0 ? (
                 <div className="yaku-list">
-                  {matchedYaku.map((yaku) => (
-                    <div className="yaku-row" key={yaku.pattern}>
+                  {matchedYaku.map((yaku, index) => (
+                    <div
+                      className="yaku-row"
+                      key={`${yaku.pattern}-${index}`}
+                    >
                       <span className="yaku-check">✓</span>
                       <span className="yaku-name">
                         {yaku.name}
@@ -695,44 +853,6 @@ export default function Home() {
             </section>
           )}
 
-          <section className="panel history-panel">
-            <div className="section-heading compact-heading">
-              <div>
-                <p className="eyebrow">TURN HISTORY</p>
-                <h2>これまでの記録</h2>
-              </div>
-
-              <span className="history-count">
-                {turnResults.length}/{GAME_CONFIG.turnCount}
-              </span>
-            </div>
-
-            {turnResults.length === 0 ? (
-              <p className="empty-history">
-                ターンを確定すると、ここに記録されます。
-              </p>
-            ) : (
-              <div className="history-list">
-                {[...turnResults]
-                  .reverse()
-                  .map((result) => (
-                    <div
-                      className="history-row"
-                      key={result.turn}
-                    >
-                      <span className="history-turn">
-                        {String(result.turn).padStart(2, "0")}
-                      </span>
-                      <span className="history-dice">
-                        {result.dice.join(" ")}
-                      </span>
-                      <strong>{result.score} pt</strong>
-                    </div>
-                  ))}
-              </div>
-            )}
-          </section>
-
           <button
             className="text-button"
             onClick={startNewGame}
@@ -746,6 +866,9 @@ export default function Home() {
         <span>MOJI DICE</span>
         <span>ROLL · KEEP · SCORE</span>
       </footer>
+
+      {/* ポップアップ */}
+      {renderModal()}
     </main>
   );
 }
