@@ -183,7 +183,7 @@ export default function Home() {
   }
 
   /** ペア入れ替え */
-  function useSwapItem(first: number, second: number) {
+  function executeSwapItem(first: number, second: number) {
     if (!dice || first === second) return;
 
     setDice((current) => {
@@ -217,7 +217,7 @@ export default function Home() {
   }
 
   /** 文字変更 */
-  function useChangeItem(index: number, character: string) {
+  function executeChangeItem(index: number, character: string) {
     if (!dice) return;
 
     setDice((current) => {
@@ -250,7 +250,7 @@ export default function Home() {
         return;
       }
 
-      useSwapItem(first, index);
+      executeSwapItem(first, index);
       return;
     }
 
@@ -565,7 +565,7 @@ export default function Home() {
                             key={character}
                             className="secondary-button"
                             onClick={() =>
-                              useChangeItem(
+                              executeChangeItem(
                                 selectedDice[0],
                                 character,
                               )
