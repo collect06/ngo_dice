@@ -18,6 +18,7 @@ type TurnResult = {
 
 type ItemMode = "swap" | "change" | null;
 type ModalMode = "shop" | "items" | "history" | null;
+type ConfirmAction = "restart" | "swap" | "change" | null;
 
 // ========================================
 // アイテム設定：価格はここで変更できます
@@ -58,6 +59,10 @@ export default function Home() {
   // ポップアップ
   const [activeModal, setActiveModal] = useState<ModalMode>(null);
 
+  // 確認ダイアログ
+  const [confirmAction, setConfirmAction] =
+    useState<ConfirmAction>(null);
+
   const matchedYaku = useMemo(
     () => (dice ? findMatchedYaku(dice) : []),
     [dice],
@@ -94,6 +99,70 @@ export default function Home() {
     setItemMode(null);
     setSelectedDice([]);
     setActiveModal(null);
+    setConfirmAction(null);
+  }
+
+  /** 確認ダイアログを表示 */
+  function requestConfirmation(action: ConfirmAction) {
+    setConfirmAction(action);
+  }
+
+  /** 確認ダイアログを閉じる */
+  function cancelConfirmation() {
+    setConfirmAction(null);
+  }
+
+  /** 確認後の処理 */
+  function executeConfirmedAction() {
+    const action = confirmAction;
+
+    setConfirmAction(null);
+
+    if (action === "restart") {
+      startNewGame();
+      return;
+    }
+
+    if (action === "swap") {
+      startItemUse("swap");
+      return;
+    }
+
+    if (action === "change") {
+      startItemUse("change");
+    }
+  }
+
+  /** 確認ダイアログの表示内容 */
+  function getConfirmationContent() {
+    switch (confirmAction) {
+      case "restart":
+        return {
+          title: "ゲームをやり直しますか？",
+          message:
+            "現在のポイント、ターン履歴、所持アイテムはすべてリセットされます。この操作は取り消せません。",
+          button: "最初からやり直す",
+        };
+
+      case "swap":
+        return {
+          title: "アイテムを使用しますか？",
+          message:
+            "「ペア入れ替え」を1個消費します。使用すると、2つのサイコロを選んで出目を交換できます。",
+          button: "使用する",
+        };
+
+      case "change":
+        return {
+          title: "アイテムを使用しますか？",
+          message:
+            "「文字変更」を1個消費します。使用すると、サイコロを1つ選んで好きな文字に変更できます。",
+          button: "使用する",
+        };
+
+      default:
+        return null;
+    }
   }
 
   /** サイコロのアニメーション */
@@ -320,7 +389,7 @@ export default function Home() {
     );
   }
 
-  /** ポップアップ表示 */
+  /** 通常のポップアップ表示 */
   function renderModal() {
     if (!activeModal) return null;
 
@@ -460,7 +529,9 @@ export default function Home() {
 
                   <button
                     className="secondary-button"
-                    onClick={() => startItemUse("swap")}
+                    onClick={() =>
+                      requestConfirmation("swap")
+                    }
                     disabled={
                       !dice || isRolling || swapItems <= 0
                     }
@@ -489,7 +560,9 @@ export default function Home() {
 
                   <button
                     className="secondary-button"
-                    onClick={() => startItemUse("change")}
+                    onClick={() =>
+                      requestConfirmation("change")
+                    }
                     disabled={
                       !dice || isRolling || changeItems <= 0
                     }
@@ -538,6 +611,80 @@ export default function Home() {
     );
   }
 
+  /** 確認ダイアログ */
+  function renderConfirmation() {
+    const content = getConfirmationContent();
+
+    if (!content) return null;
+
+    return (
+      <div
+        onClick={cancelConfirmation}
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 1100,
+          background: "rgba(0, 0, 0, 0.65)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 20,
+        }}
+      >
+        <section
+          className="panel"
+          onClick={(event) => event.stopPropagation()}
+          style={{
+            width: "100%",
+            maxWidth: 360,
+            margin: 0,
+            padding: 24,
+            boxShadow: "0 12px 40px rgba(0,0,0,0.25)",
+            textAlign: "center",
+          }}
+        >
+          <p className="eyebrow">CONFIRMATION</p>
+
+          <h2 style={{ marginBottom: 12 }}>
+            {content.title}
+          </h2>
+
+          <p
+            className="helper-text"
+            style={{
+              lineHeight: 1.8,
+              marginBottom: 24,
+            }}
+          >
+            {content.message}
+          </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 10,
+            }}
+          >
+            <button
+              className="secondary-button"
+              onClick={cancelConfirmation}
+            >
+              キャンセル
+            </button>
+
+            <button
+              className="primary-button"
+              onClick={executeConfirmedAction}
+            >
+              {content.button}
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <main className="page-shell">
       <header className="topbar">
@@ -577,7 +724,7 @@ export default function Home() {
 
           <button
             className="primary-button full-button"
-            onClick={startNewGame}
+            onClick={() => requestConfirmation("restart")}
           >
             もう一度プレイ
           </button>
@@ -855,7 +1002,7 @@ export default function Home() {
 
           <button
             className="text-button"
-            onClick={startNewGame}
+            onClick={() => requestConfirmation("restart")}
           >
             ゲームを最初からやり直す
           </button>
@@ -869,6 +1016,9 @@ export default function Home() {
 
       {/* ポップアップ */}
       {renderModal()}
+
+      {/* 確認ダイアログ */}
+      {renderConfirmation()}
     </main>
   );
 }
