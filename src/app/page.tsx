@@ -60,10 +60,6 @@ export default function Home() {
   );
 
   const currentScore = calculateScore(matchedYaku);
-  const totalScore = turnResults.reduce(
-    (sum, result) => sum + result.score,
-    0,
-  );
 
   const isTurnStarted = dice !== null;
 
@@ -305,11 +301,7 @@ export default function Home() {
           <h2>ゲーム終了！</h2>
           <p className="result-caption">今回の最終スコア</p>
           <p className="final-score">
-            {totalScore}<span>点</span>
-          </p>
-
-          <p className="helper-text">
-            残り所持ポイント：{balance} pt
+            {balance}<span>点</span>
           </p>
 
           <div className="result-list">
@@ -337,9 +329,13 @@ export default function Home() {
         <>
           <section className="score-overview">
             <div>
-              <p className="eyebrow">TOTAL SCORE</p>
+              <p className="eyebrow">YOUR POINT</p>
               <p className="total-score">
-                {totalScore}<span> pt</span>
+                {balance}<span> pt</span>
+              </p>
+              <p className="helper-text">
+                ターン確定時に獲得した点数が加算されます。
+                ポイントを使ってアイテムを購入できます。
               </p>
             </div>
 
@@ -351,24 +347,8 @@ export default function Home() {
               </strong>
             </div>
           </section>
-
-          <section className="panel" style={{ marginBottom: 16 }}>
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">YOUR POINTS</p>
-                <h2>所持ポイント</h2>
-              </div>
-              <div className="current-points">
-                <strong>{balance}</strong>
-                <span> pt</span>
-              </div>
-            </div>
-
-            <p className="helper-text">
-              ターン確定時に獲得した点数が加算されます。
-              ポイントを使ってアイテムを購入できます。
-            </p>
-          </section>
+            
+    
 
           <div className="progress-track" aria-label="ゲーム進行状況">
             <div
