@@ -113,6 +113,50 @@ export default function BattlePage() {
     }
   }
 
+  // 対戦開始
+  async function startBattle() {
+    if (!room || room.role !== "player") return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const supabase = await getSupabase();
+
+      const { data, error } = await supabase.rpc("start_battle", {
+        p_room_code: room.room_code,
+      });
+
+      if (error) throw error;
+      if (!data) {
+        throw new Error("対戦開始情報を取得できませんでした。");
+      }
+
+      setMessage(
+        `対戦を開始しました！ PLAYER ${data.first_player} が先攻です。`
+      );
+
+      // 最新状態をすぐに取得
+      const { data: stateData, error: stateError } =
+        await supabase.rpc("get_room_state", {
+          p_room_code: room.room_code,
+        });
+
+      if (stateError) throw stateError;
+
+      setRoomState(stateData as RoomState);
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "対戦の開始に失敗しました。"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // ルーム参加後、3秒ごとに最新状態を取得する
   useEffect(() => {
     if (!room?.room_code) return;
@@ -149,6 +193,11 @@ export default function BattlePage() {
       window.clearInterval(timer);
     };
   }, [room?.room_code]);
+
+  const playerCount =
+    roomState?.members.filter(
+      (member) => member.role === "player"
+    ).length ?? 0;
 
   return (
     <main className="page-shell">
@@ -356,6 +405,36 @@ export default function BattlePage() {
                         : "終了"}
                   </p>
                 </div>
+
+                {roomState.status === "waiting" &&
+                  room.role === "player" && (
+                    <div style={{ marginTop: 20 }}>
+                      {playerCount === 2 ? (
+                        <button
+                          className="primary-button full-button"
+                          onClick={startBattle}
+                          disabled={loading}
+                        >
+                          {loading ? "開始処理中..." : "対戦を開始する"}
+                        </button>
+                      ) : (
+                        <p className="helper-text">
+                          プレイヤーが2人揃うと対戦を開始できます。
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                {roomState.status === "playing" && (
+                  <p
+                    style={{
+                      marginTop: 20,
+                      fontWeight: 700,
+                    }}
+                  >
+                    対戦中です。現在のターン：{roomState.current_turn_number}
+                  </p>
+                )}
 
                 <p className="helper-text" style={{ marginTop: 20 }}>
                   参加者情報は約3秒ごとに自動更新されます。
