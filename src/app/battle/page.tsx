@@ -18,11 +18,38 @@ type RoomMember = {
   score: number;
 };
 
+type BattleTurn = {
+  number: number;
+  player_number: number;
+  dice: string[];
+  kept: number[];
+  rerolls_used: number;
+};
+
+type TurnEvent = {
+  turn: number;
+  face: string;
+};
+
+type BattleGameState = {
+  version: number;
+  players: {
+    player_number: number;
+    user_id: string;
+    points: number;
+    inventory: string[];
+  }[];
+  events: TurnEvent[];
+  turn: BattleTurn;
+  turn_results: unknown[];
+};
+
 type RoomState = {
   room_code: string;
   status: string;
   current_turn_number: number;
   members: RoomMember[];
+  game_state: BattleGameState | null;
 };
 
 export default function BattlePage() {
@@ -32,6 +59,7 @@ export default function BattlePage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [syncError, setSyncError] = useState("");
+  const [selectedKept, setSelectedKept] = useState<number[]>([]);
 
   async function getSupabase() {
     const supabase = createClient();
@@ -113,6 +141,21 @@ export default function BattlePage() {
     }
   }
 
+  async function fetchLatestRoomState() {
+    if (!room) return;
+
+    const supabase = createClient();
+
+    const { data, error } = await supabase.rpc("get_room_state", {
+      p_room_code: room.room_code,
+    });
+
+    if (error) throw error;
+    if (!data) throw new Error("ルーム情報を取得できませんでした。");
+
+    setRoomState(data as RoomState);
+  }
+
   // 対戦開始
   async function startBattle() {
     if (!room || room.role !== "player") return;
@@ -136,15 +179,7 @@ export default function BattlePage() {
         `対戦を開始しました！ PLAYER ${data.first_player} が先攻です。`
       );
 
-      // 最新状態をすぐに取得
-      const { data: stateData, error: stateError } =
-        await supabase.rpc("get_room_state", {
-          p_room_code: room.room_code,
-        });
-
-      if (stateError) throw stateError;
-
-      setRoomState(stateData as RoomState);
+      await fetchLatestRoomState();
     } catch (error) {
       console.error(error);
       setMessage(
@@ -157,12 +192,65 @@ export default function BattlePage() {
     }
   }
 
-  // ルーム参加後、3秒ごとに最新状態を取得する
+  // サーバー側でサイコロを振る
+  async function rollBattleDice() {
+    if (!room || !canRoll) return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const supabase = await getSupabase();
+
+      const { error } = await supabase.rpc("roll_battle_dice", {
+        p_room_code: room.room_code,
+        p_kept_indices:
+          dice.length === 0 ? [] : selectedKept,
+      });
+
+      if (error) throw error;
+
+      await fetchLatestRoomState();
+
+      setMessage(
+        dice.length === 0
+          ? "サイコロを振りました！"
+          : "サイコロを振り直しました！"
+      );
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "サイコロを振れませんでした。"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // キープするサイコロを選択
+  function toggleKeep(index: number) {
+    if (!canKeep || loading) return;
+
+    setSelectedKept((current) => {
+      if (current.includes(index)) {
+        return current.filter((item) => item !== index);
+      }
+
+      if (current.length >= 2) {
+        return current;
+      }
+
+      return [...current, index];
+    });
+  }
+
+  // ルーム参加後、3秒ごとに最新状態を取得
   useEffect(() => {
     if (!room?.room_code) return;
 
     let active = true;
-
     const supabase = createClient();
 
     async function fetchRoomState() {
@@ -198,6 +286,47 @@ export default function BattlePage() {
     roomState?.members.filter(
       (member) => member.role === "player"
     ).length ?? 0;
+
+  const gameState = roomState?.game_state;
+  const turn = gameState?.turn;
+  const dice = turn?.dice ?? [];
+  const rerollsUsed = turn?.rerolls_used ?? 0;
+
+  const isMyTurn =
+    room?.role === "player" &&
+    room.player_number === turn?.player_number &&
+    roomState?.status === "playing";
+
+  const canRoll =
+    isMyTurn &&
+    !loading &&
+    (dice.length === 0 || rerollsUsed < 2);
+
+  const canKeep =
+    isMyTurn &&
+    !loading &&
+    dice.length === 6 &&
+    rerollsUsed < 2;
+
+  const currentEvent = gameState?.events.find(
+    (event) => event.turn === turn?.number
+  );
+
+  // ターンや振り直し回数が変わったら、
+  // サーバーに保存されているキープ状態を反映
+  useEffect(() => {
+    if (!turn) {
+      setSelectedKept([]);
+      return;
+    }
+
+    setSelectedKept(turn.kept ?? []);
+  }, [
+    turn?.number,
+    turn?.player_number,
+    turn?.rerolls_used,
+    turn?.dice.length,
+  ]);
 
   return (
     <main className="page-shell">
@@ -304,7 +433,7 @@ export default function BattlePage() {
           <section className="panel" style={{ marginTop: 24 }}>
             <p className="eyebrow">ROOM INFORMATION</p>
             <h2 style={{ fontSize: 22, marginTop: 8 }}>
-              待機ルーム
+              ルーム情報
             </h2>
 
             <div style={{ marginTop: 20, textAlign: "center" }}>
@@ -376,9 +505,7 @@ export default function BattlePage() {
                       >
                         <strong>PLAYER {number}</strong>
                         <p className="helper-text" style={{ marginTop: 6 }}>
-                          {member
-                            ? "参加済み"
-                            : "参加者を待っています"}
+                          {member ? "参加済み" : "参加者を待っています"}
                         </p>
                       </div>
                     );
@@ -424,24 +551,160 @@ export default function BattlePage() {
                       )}
                     </div>
                   )}
-
-                {roomState.status === "playing" && (
-                  <p
-                    style={{
-                      marginTop: 20,
-                      fontWeight: 700,
-                    }}
-                  >
-                    対戦中です。現在のターン：{roomState.current_turn_number}
-                  </p>
-                )}
-
-                <p className="helper-text" style={{ marginTop: 20 }}>
-                  参加者情報は約3秒ごとに自動更新されます。
-                </p>
               </>
             )}
           </section>
+
+          {roomState?.status === "playing" && gameState && turn && (
+            <section className="panel" style={{ marginTop: 16 }}>
+              <p className="eyebrow">BATTLE GAME</p>
+              <h2 style={{ fontSize: 22, marginTop: 8 }}>
+                対戦ゲーム
+              </h2>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  marginTop: 20,
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <p className="helper-text">TURN</p>
+                  <strong style={{ fontSize: 24 }}>
+                    {turn.number} / 20
+                  </strong>
+                </div>
+
+                <div style={{ textAlign: "right" }}>
+                  <p className="helper-text">CURRENT PLAYER</p>
+                  <strong style={{ fontSize: 24 }}>
+                    PLAYER {turn.player_number}
+                  </strong>
+                </div>
+              </div>
+
+              {currentEvent && (
+                <div
+                  style={{
+                    marginTop: 20,
+                    padding: 14,
+                    borderRadius: 10,
+                    background: "var(--panel-subtle, #f4f4f4)",
+                  }}
+                >
+                  <strong>ランダムイベント</strong>
+                  <p style={{ marginTop: 6 }}>
+                    「{currentEvent.face}」の出現率が2倍！
+                  </p>
+                </div>
+              )}
+
+              <div style={{ marginTop: 24 }}>
+                <strong>サイコロ</strong>
+
+                {dice.length === 0 ? (
+                  <p className="helper-text" style={{ marginTop: 12 }}>
+                    まだサイコロは振られていません。
+                  </p>
+                ) : (
+                  <>
+                    <p className="helper-text" style={{ marginTop: 8 }}>
+                      {canKeep
+                        ? "残したいサイコロをタップしてください（最大2個）。"
+                        : "現在の出目です。"}
+                    </p>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, 1fr)",
+                        gap: 10,
+                        marginTop: 16,
+                      }}
+                    >
+                      {dice.map((face, index) => {
+                        const kept = selectedKept.includes(index);
+
+                        return (
+                          <button
+                            key={index}
+                            onClick={() => toggleKeep(index)}
+                            disabled={!canKeep}
+                            style={{
+                              minHeight: 76,
+                              borderRadius: 12,
+                              border: kept
+                                ? "3px solid #31845b"
+                                : "1px solid var(--border-color, #ddd)",
+                              background: kept
+                                ? "#e5f5eb"
+                                : "var(--card-background, white)",
+                              color: "inherit",
+                              fontSize: 30,
+                              fontWeight: 800,
+                              cursor: canKeep ? "pointer" : "default",
+                              position: "relative",
+                            }}
+                          >
+                            {face}
+                            {kept && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 11,
+                                  marginTop: 4,
+                                  color: "#31845b",
+                                }}
+                              >
+                                KEEP
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div style={{ marginTop: 24 }}>
+                <p className="helper-text">
+                  振り直し回数：{rerollsUsed} / 2
+                </p>
+
+                {isMyTurn ? (
+                  <>
+                    <button
+                      className="primary-button full-button"
+                      onClick={rollBattleDice}
+                      disabled={!canRoll}
+                      style={{ marginTop: 12 }}
+                    >
+                      {loading
+                        ? "処理中..."
+                        : dice.length === 0
+                          ? "サイコロを振る"
+                          : "振り直す"}
+                    </button>
+
+                    {dice.length === 6 && rerollsUsed >= 2 && (
+                      <p className="helper-text" style={{ marginTop: 12 }}>
+                        振り直し回数の上限に達しました。
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="helper-text" style={{ marginTop: 12 }}>
+                    {room.role === "spectator"
+                      ? "観戦中です。ゲーム操作はできません。"
+                      : "相手のターンです。操作をお待ちください。"}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
         </>
       )}
 
