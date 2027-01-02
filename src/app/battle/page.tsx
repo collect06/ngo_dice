@@ -31,6 +31,22 @@ type TurnEvent = {
   face: string;
 };
 
+type MatchedYaku = {
+  name: string;
+  pattern: string;
+  point: number;
+  position: number;
+};
+
+type TurnResult = {
+  turn: number;
+  player_number: number;
+  dice: string[];
+  matched_yaku: MatchedYaku[];
+  earned_points: number;
+  total_points: number;
+};
+
 type BattleGameState = {
   version: number;
   players: {
@@ -41,7 +57,7 @@ type BattleGameState = {
   }[];
   events: TurnEvent[];
   turn: BattleTurn;
-  turn_results: unknown[];
+  turn_results: TurnResult[];
 };
 
 type RoomState = {
@@ -229,6 +245,59 @@ export default function BattlePage() {
     }
   }
 
+  // ターン終了・得点確定
+  async function finishBattleTurn() {
+    if (!room || !canFinishTurn) return;
+
+    const confirmed = window.confirm(
+      "このターンを終了して得点を確定しますか？"
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const supabase = await getSupabase();
+
+      const { data, error } = await supabase.rpc(
+        "finish_battle_turn",
+        {
+          p_room_code: room.room_code,
+        }
+      );
+
+      if (error) throw error;
+      if (!data?.success) {
+        throw new Error("ターンの終了に失敗しました。");
+      }
+
+      await fetchLatestRoomState();
+
+      const result = data.result as TurnResult;
+
+      if (data.finished) {
+        setMessage(
+          `全20ターン終了！ PLAYER ${result.player_number} が最後のターンを終了しました。`
+        );
+      } else {
+        setMessage(
+          `PLAYER ${result.player_number} は ${result.earned_points} ポイント獲得！次はPLAYER ${3 - result.player_number} のターンです。`
+        );
+      }
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "ターンの終了に失敗しました。"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // キープするサイコロを選択
   function toggleKeep(index: number) {
     if (!canKeep || loading) return;
@@ -308,12 +377,26 @@ export default function BattlePage() {
     dice.length === 6 &&
     rerollsUsed < 2;
 
+  const canFinishTurn =
+    isMyTurn &&
+    !loading &&
+    dice.length === 6;
+
   const currentEvent = gameState?.events.find(
     (event) => event.turn === turn?.number
   );
 
-  // ターンや振り直し回数が変わったら、
-  // サーバーに保存されているキープ状態を反映
+  const player1 = gameState?.players.find(
+    (player) => player.player_number === 1
+  );
+
+  const player2 = gameState?.players.find(
+    (player) => player.player_number === 2
+  );
+
+  const turnResults = gameState?.turn_results ?? [];
+
+  // ターンや振り直し回数が変わったらキープ状態を同期
   useEffect(() => {
     if (!turn) {
       setSelectedKept([]);
@@ -387,7 +470,7 @@ export default function BattlePage() {
                 setRoomCode(
                   event.target.value
                     .toUpperCase()
-                    .replace(/[^A-F0-9]/g, "")
+                    .replace(/[^A-Z0-9]/g, "")
                     .slice(0, 6)
                 )
               }
@@ -555,6 +638,48 @@ export default function BattlePage() {
             )}
           </section>
 
+          {gameState && (
+            <section className="panel" style={{ marginTop: 16 }}>
+              <p className="eyebrow">SCORE</p>
+              <h2 style={{ fontSize: 22, marginTop: 8 }}>
+                現在のポイント
+              </h2>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 12,
+                  marginTop: 16,
+                }}
+              >
+                {[player1, player2].map((player, index) => (
+                  <div
+                    key={index}
+                    style={{
+                      padding: 16,
+                      borderRadius: 12,
+                      border: "1px solid var(--border-color, #ddd)",
+                      textAlign: "center",
+                    }}
+                  >
+                    <strong>PLAYER {index + 1}</strong>
+                    <p
+                      style={{
+                        fontSize: 28,
+                        fontWeight: 800,
+                        marginTop: 8,
+                      }}
+                    >
+                      {player?.points ?? 0}
+                    </p>
+                    <span className="helper-text">POINT</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {roomState?.status === "playing" && gameState && turn && (
             <section className="panel" style={{ marginTop: 16 }}>
               <p className="eyebrow">BATTLE GAME</p>
@@ -689,6 +814,19 @@ export default function BattlePage() {
                           : "振り直す"}
                     </button>
 
+                    {dice.length === 6 && (
+                      <button
+                        className="secondary-button full-button"
+                        onClick={finishBattleTurn}
+                        disabled={!canFinishTurn}
+                        style={{ marginTop: 12 }}
+                      >
+                        {loading
+                          ? "処理中..."
+                          : "ターン終了・得点を確定する"}
+                      </button>
+                    )}
+
                     {dice.length === 6 && rerollsUsed >= 2 && (
                       <p className="helper-text" style={{ marginTop: 12 }}>
                         振り直し回数の上限に達しました。
@@ -702,6 +840,102 @@ export default function BattlePage() {
                       : "相手のターンです。操作をお待ちください。"}
                   </p>
                 )}
+              </div>
+            </section>
+          )}
+
+          {turnResults.length > 0 && (
+            <section className="panel" style={{ marginTop: 16 }}>
+              <p className="eyebrow">TURN HISTORY</p>
+              <h2 style={{ fontSize: 22, marginTop: 8 }}>
+                ターン履歴
+              </h2>
+
+              {[...turnResults].reverse().map((result) => (
+                <div
+                  key={result.turn}
+                  style={{
+                    padding: 14,
+                    border: "1px solid var(--border-color, #ddd)",
+                    borderRadius: 10,
+                    marginTop: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <strong>
+                      TURN {result.turn} / PLAYER {result.player_number}
+                    </strong>
+                    <strong>
+                      +{result.earned_points} pt
+                    </strong>
+                  </div>
+
+                  <p style={{ fontSize: 22, marginTop: 10 }}>
+                    {result.dice.join("　")}
+                  </p>
+
+                  <div style={{ marginTop: 10 }}>
+                    {result.matched_yaku.length > 0 ? (
+                      result.matched_yaku.map((yaku, index) => (
+                        <span
+                          key={`${result.turn}-${index}`}
+                          style={{
+                            display: "inline-block",
+                            padding: "5px 9px",
+                            margin: "3px",
+                            borderRadius: 8,
+                            background: "var(--panel-subtle, #f4f4f4)",
+                            fontSize: 13,
+                          }}
+                        >
+                          {yaku.name} +{yaku.point}
+                        </span>
+                      ))
+                    ) : (
+                      <p className="helper-text">
+                        成立した役はありません。
+                      </p>
+                    )}
+                  </div>
+
+                  <p className="helper-text" style={{ marginTop: 8 }}>
+                    PLAYER {result.player_number} の累計：
+                    {result.total_points} pt
+                  </p>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {roomState.status === "finished" && gameState && (
+            <section className="panel" style={{ marginTop: 16 }}>
+              <p className="eyebrow">GAME FINISHED</p>
+              <h2 style={{ fontSize: 24, marginTop: 8 }}>
+                対戦終了！
+              </h2>
+
+              <div style={{ marginTop: 20, textAlign: "center" }}>
+                <p className="helper-text">最終結果</p>
+
+                <p style={{ fontSize: 24, fontWeight: 800, marginTop: 12 }}>
+                  {player1?.points === player2?.points
+                    ? "DRAW"
+                    : (player1?.points ?? 0) > (player2?.points ?? 0)
+                      ? "PLAYER 1 WIN!"
+                      : "PLAYER 2 WIN!"}
+                </p>
+
+                <p className="helper-text" style={{ marginTop: 12 }}>
+                  PLAYER 1：{player1?.points ?? 0} pt
+                  {" / "}
+                  PLAYER 2：{player2?.points ?? 0} pt
+                </p>
               </div>
             </section>
           )}
